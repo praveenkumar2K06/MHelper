@@ -22,27 +22,45 @@ struct FanCurveSection: View {
     }
 
     var body: some View {
-        DisclosureGroup("Fan curves", isExpanded: $expanded) {
-            if expanded { editor.padding(.top, 6) }
+        Card {
+            VStack(alignment: .leading, spacing: 8) {
+                Button {
+                    expanded.toggle()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "chart.xyaxis.line")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text("Fan curves").font(.caption.weight(.semibold))
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8, weight: .bold))
+                            .rotationEffect(.degrees(expanded ? 180 : 0))
+                    }
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(expanded ? "Hide fan curves" : "Show fan curves")
+                if expanded { editor }
+            }
         }
-        .font(.caption)
     }
 
     private var editor: some View {
         VStack(alignment: .leading, spacing: 8) {
             if fans.count > 1 {
-                Picker("Fan", selection: $fan) {
-                    ForEach(fans, id: \.id) { Text($0.title).tag($0.id) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                LiquidSegmented(items: fans.map(\.id), selection: fan, height: 22,
+                                onSelect: { fan = $0 }, label: { id, selected in
+                    segmentText(fans.first { $0.id == id }?.title ?? "", selected: selected)
+                }, fitToLabels: true)
+                .accessibilityLabel("Fan")
             }
             if ctl.features.contains(.thermal) {
-                Picker("Mode", selection: $policy) {
-                    ForEach(Policy.uiOrder) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                LiquidSegmented(items: Policy.uiOrder, selection: policy, height: 22,
+                                onSelect: { policy = $0 }, label: { p, selected in
+                    segmentText(p.title, selected: selected)
+                }, fitToLabels: true)
+                .accessibilityLabel("Mode")
             }
             if curve != nil {
                 FanCurveChart(curve: Binding(get: { curve! }, set: { curve = $0 }))
@@ -65,15 +83,17 @@ struct FanCurveSection: View {
                         ctl.clearFanCurve(fan: fan, policy: policy)
                         load()
                     }
+                    .buttonStyle(AdaptiveGlassButtonStyle())
+                    .controlSize(.small)
                     Spacer()
                     Button("Apply") {
                         if let curve { ctl.applyFanCurve(curve) }
                         load()
                     }
-                    .glassProminentButton()
+                    .buttonStyle(AdaptiveGlassProminentButtonStyle())
+                    .controlSize(.small)
                     .keyboardShortcut(.defaultAction)
                 }
-                .controlSize(.small)
             } else {
                 Text("This fan has no curve in this mode.")
                     .font(.caption)

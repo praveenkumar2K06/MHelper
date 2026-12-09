@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 // The Mouse tab: DPI slots, polling rate, angle snapping, lighting, battery,
-// power-off, lift-off, debounce, buttons.
+// power-off, lift-off, debounce, buttons. Cards and rows in Buds Control's
+// style (see PanelControls.swift); the panel header shows the mouse's name.
 import SwiftUI
 
 struct MouseView: View {
@@ -10,20 +11,8 @@ struct MouseView: View {
     private let swatches: [Color] = [.white, .red, .orange, .yellow, .green, .cyan, .blue, .purple, .pink]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 8) {
             if let model = mouse.model {
-                HStack {
-                    Label(model.name, systemImage: "computermouse")
-                        .font(.headline)
-                    Spacer()
-                    Button {
-                        mouse.refresh()
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .glassIconButton()
-                    .help("Read the settings from the mouse again")
-                }
                 if let st = mouse.state {
                     dpiSection(model, st)
                     sensorSection(model, st)
@@ -45,36 +34,28 @@ struct MouseView: View {
         }
     }
 
-    private func header(_ title: String) -> some View {
-        Text(title).font(.caption).foregroundStyle(.secondary).textCase(.uppercase)
-    }
-
     // MARK: DPI
 
     private func dpiSection(_ model: MouseModel, _ st: MouseState) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            header("DPI")
-            GlassRow {
+        Card(title: "DPI", symbol: "speedometer") {
+            LiquidSegmented(items: Array(0..<model.dpiSlots), selection: st.dpiSlot - 1, height: 22,
+                            onSelect: { mouse.setSlot($0 + 1) }, label: { slot, selected in
+                segmentText("\(slot + 1)", selected: selected)
+            }, fitToLabels: true)
+            .disabled(!model.canChangeSlot)
+            .opacity(model.canChangeSlot ? 1 : 0.5)
+            .help(model.canChangeSlot ? "Use this DPI slot" : "Switch slots with the button on the mouse")
+            HStack(spacing: 6) {
                 ForEach(0..<model.dpiSlots, id: \.self) { i in
-                    VStack(spacing: 4) {
-                        Button {
-                            mouse.setSlot(i + 1)
-                        } label: {
-                            Text("\(i + 1)")
-                                .font(.caption.bold())
-                                .frame(maxWidth: .infinity)
-                        }
-                        .glassChoiceButton(selected: st.dpiSlot == i + 1)
-                        .disabled(!model.canChangeSlot)
-                        .help(model.canChangeSlot ? "Use this DPI slot" : "Switch slots with the button on the mouse")
-                        TextField("", text: Binding(
-                            get: { dpiText[i].isEmpty ? "\(st.dpi[i])" : dpiText[i] },
-                            set: { dpiText[i] = $0 }))
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(.caption, design: .monospaced))
-                            .multilineTextAlignment(.center)
-                            .onSubmit { commitDPI(model, i) }
-                    }
+                    TextField("", text: Binding(
+                        get: { dpiText[i].isEmpty ? "\(st.dpi[i])" : dpiText[i] },
+                        set: { dpiText[i] = $0 }))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(.caption, design: .monospaced))
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .onSubmit { commitDPI(model, i) }
+                        .accessibilityLabel("DPI slot \(i + 1)")
                 }
             }
             Text("\(model.minDPI)–\(model.maxDPI) in steps of \(model.dpiStep). Press Return to apply.")
@@ -94,36 +75,34 @@ struct MouseView: View {
     // MARK: Sensor
 
     private func sensorSection(_ model: MouseModel, _ st: MouseState) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            header("Sensor")
-            Picker("Polling rate", selection: Binding(
-                get: { st.pollingHz },
-                set: { mouse.setPolling($0) })) {
-                ForEach(model.pollingRates, id: \.self) { hz in
-                    Text(hz >= 1000 ? "\(hz / 1000)k Hz" : "\(hz) Hz").tag(hz)
-                }
-            }
-            .pickerStyle(.segmented)
+        Card(title: "Sensor", symbol: "cpu") {
+            LiquidSegmented(items: model.pollingRates, selection: st.pollingHz, height: 22,
+                            onSelect: { mouse.setPolling($0) }, label: { hz, selected in
+                segmentText(hz >= 1000 ? "\(hz / 1000)k Hz" : "\(hz)", selected: selected)
+            }, fitToLabels: true)
+            .accessibilityLabel("Polling rate")
             if model.angleSnapping {
-                Toggle("Angle snapping", isOn: Binding(
+                SwitchRow(title: "Angle snapping", symbol: "scope", isOn: Binding(
                     get: { st.angleSnapping },
                     set: { mouse.setAngleSnapping($0) }))
             }
             if let liftOff = st.liftOff {
-                Picker("Lift-off", selection: Binding(
-                    get: { liftOff },
-                    set: { mouse.setLiftOff($0) })) {
-                    Text("Low").tag(0)
-                    Text("High").tag(1)
+                HStack {
+                    Text("Lift-off").font(.caption)
+                    Spacer(minLength: 4)
+                    LiquidSegmented(items: [0, 1], selection: liftOff, height: 22,
+                                    onSelect: { mouse.setLiftOff($0) }, label: { value, selected in
+                        segmentText(value == 0 ? "Low" : "High", selected: selected)
+                    }, fitToLabels: true)
+                    .frame(width: 110)
+                    .help("Changing this also resets the sensor's surface calibration")
                 }
-                .pickerStyle(.segmented)
-                .help("Changing this also resets the sensor's surface calibration")
             }
             if let debounce = st.debounce {
-                Picker("Debounce", selection: Binding(
-                    get: { debounce },
-                    set: { mouse.setDebounce($0) })) {
-                    ForEach(mouseDebounceChoices, id: \.code) { Text($0.title).tag($0.code) }
+                PickerRow(title: "Debounce",
+                          value: mouseDebounceChoices.first { $0.code == debounce }?.title ?? "—",
+                          options: mouseDebounceChoices.map { ($0.title, nil) }) { index in
+                    mouse.setDebounce(mouseDebounceChoices[index].code)
                 }
             }
         }
@@ -132,17 +111,16 @@ struct MouseView: View {
     // MARK: Power
 
     private func powerSection(_ st: MouseState) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            header("Power")
+        Card(title: "Power", symbol: "battery.100") {
             if let battery = st.battery {
-                Label("\(battery)%\(st.charging ? ", charging" : "")",
-                      systemImage: st.charging ? "battery.100.bolt" : "battery.50")
+                CompactLabel(symbol: st.charging ? "battery.100.bolt" : "battery.50",
+                             value: "\(battery)%\(st.charging ? ", charging" : "")")
             }
             if let powerOff = st.powerOff {
-                Picker("Turn off after", selection: Binding(
-                    get: { powerOff },
-                    set: { mouse.setPowerOff($0) })) {
-                    ForEach(mousePowerOffChoices, id: \.code) { Text($0.title).tag($0.code) }
+                PickerRow(title: "Turn off after",
+                          value: mousePowerOffChoices.first { $0.code == powerOff }?.title ?? "—",
+                          options: mousePowerOffChoices.map { ($0.title, nil) }) { index in
+                    mouse.setPowerOff(mousePowerOffChoices[index].code)
                 }
             }
         }
@@ -151,64 +129,70 @@ struct MouseView: View {
     // MARK: Buttons
 
     private func buttonSection(_ model: MouseModel, _ buttons: [UInt16]) -> some View {
-        DisclosureGroup("Buttons", isExpanded: $buttonsExpanded) {
-            VStack(alignment: .leading, spacing: 6) {
+        Card(title: "Buttons", symbol: "hand.tap") {
+            Button {
+                buttonsExpanded.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Text(buttonsExpanded ? "Hide buttons" : "Show buttons").font(.caption)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8, weight: .bold))
+                        .rotationEffect(.degrees(buttonsExpanded ? 180 : 0))
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if buttonsExpanded {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
                         ForEach(model.buttons.indices, id: \.self) { i in
-                            Picker(model.buttons[i].name, selection: Binding(
-                                get: { buttons[i] },
-                                set: { mouse.setBinding(i, code: $0) })) {
-                                if !MouseBinding.isKnown(buttons[i]) {
-                                    Text(MouseBinding.name(buttons[i])).tag(buttons[i])
-                                }
-                                ForEach(MouseBinding.groups, id: \.title) { group in
-                                    Section(group.title) {
-                                        ForEach(group.items, id: \.code) { Text($0.name).tag($0.code) }
-                                    }
-                                }
+                            let codes = buttonCodes(current: buttons[i])
+                            PickerRow(title: model.buttons[i].name,
+                                      value: MouseBinding.name(buttons[i]),
+                                      options: codes.map { (MouseBinding.name($0), nil) }) { index in
+                                mouse.setBinding(i, code: codes[index])
                             }
                         }
                     }
                 }
                 .frame(maxHeight: 220)
-                Button("Reset all buttons") { mouse.resetBindings() }
-                    .controlSize(.small)
+                HStack {
+                    Spacer(minLength: 0)
+                    Button("Reset all buttons") { mouse.resetBindings() }
+                        .buttonStyle(AdaptiveGlassButtonStyle())
+                        .controlSize(.small)
+                }
                 Text("Not every mouse has every button listed here.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
-            .padding(.top, 6)
         }
-        .font(.caption)
+    }
+
+    private func buttonCodes(current: UInt16) -> [UInt16] {
+        var codes: [UInt16] = []
+        if !MouseBinding.isKnown(current) { codes.append(current) }
+        codes += MouseBinding.groups.flatMap { $0.items.map(\.code) }
+        return codes
     }
 
     // MARK: Lighting
 
     private func lightSection(_ model: MouseModel, _ st: MouseState) -> some View {
         let light = mouse.currentLight()
-        return VStack(alignment: .leading, spacing: 8) {
-            header("Lighting")
+        return Card(title: "Lighting", symbol: "lightbulb") {
             if model.zones.count > 1 {
-                Picker("Zone", selection: Binding(
-                    get: { mouse.zone ?? -1 },
-                    set: { mouse.setZone($0 < 0 ? nil : $0) })) {
-                    Text("All").tag(-1)
-                    ForEach(model.zones.indices, id: \.self) { i in
-                        Text(model.zones[i].title).tag(i)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                LiquidSegmented(items: [-1] + model.zones.indices, selection: mouse.zone ?? -1, height: 22,
+                                onSelect: { mouse.setZone($0 < 0 ? nil : $0) }, label: { zone, selected in
+                    segmentText(zone < 0 ? "All" : model.zones[zone].title, selected: selected)
+                }, fitToLabels: true)
+                .accessibilityLabel("Zone")
             }
-            HStack {
-                Picker("Effect", selection: Binding(
-                    get: { light.mode },
-                    set: { mouse.setMode($0) })) {
-                    ForEach(model.modes) { Text($0.title).tag($0) }
-                }
-                .labelsHidden()
-                Spacer()
+            PickerRow(title: "Effect", value: light.mode.title,
+                      options: model.modes.map { ($0.title, nil) }) { index in
+                mouse.setMode(model.modes[index])
             }
             if light.mode != .off {
                 HStack {
@@ -218,7 +202,7 @@ struct MouseView: View {
                 }
             }
             if light.mode.usesColor {
-                GlassRow(spacing: 5) {
+                ChoiceRow(spacing: 5) {
                     ForEach(swatches.indices, id: \.self) { i in
                         ColorSwatch(color: swatches[i]) {
                             mouse.color = swatches[i]
@@ -228,11 +212,11 @@ struct MouseView: View {
                 }
                 HStack(alignment: .center, spacing: 12) {
                     ColorWheel(color: $mouse.color, onChange: { mouse.sendColor() })
-                        .frame(width: 110, height: 110)
+                        .frame(width: 96, height: 96)
                     VStack(alignment: .leading, spacing: 8) {
                         RoundedRectangle(cornerRadius: 6)
                             .fill(mouse.color)
-                            .frame(width: 104, height: 30)
+                            .frame(width: 96, height: 30)
                             .overlay(RoundedRectangle(cornerRadius: 6)
                                 .stroke(.secondary.opacity(0.4), lineWidth: 0.5))
                         HexField(color: $mouse.color, onChange: { mouse.sendColor() })

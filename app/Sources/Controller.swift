@@ -4,7 +4,7 @@ import Foundation
 import SwiftUI
 import ServiceManagement
 
-enum Policy: Int, CaseIterable, Identifiable {
+enum Policy: Int, CaseIterable, Identifiable, Hashable {
     // Values are the kext API's (TUF/ROG order); the UI order is Silent → Turbo.
     case silent = 2, balanced = 0, turbo = 1
     var id: Int { rawValue }
@@ -66,7 +66,7 @@ final class Controller: ObservableObject {
     @Published var fnLock: Bool? { didSet { save("fnLock", fnLock.map { $0 ? 1 : 0 }) } }
     @Published var optimalBrightness: Bool? { didSet { save("optimalBrightness", optimalBrightness.map { $0 ? 1 : 0 }) } }
 
-    /// Plain panels and buttons instead of Liquid Glass (saved; StatusPanel rebuilds the panel).
+    /// Plain panels and buttons instead of Liquid Glass (saved; the popup redraws with it).
     @Published var solidPanels: Bool = UserDefaults.standard.bool(forKey: "solidPanels") {
         didSet {
             defaults.set(solidPanels, forKey: "solidPanels")
